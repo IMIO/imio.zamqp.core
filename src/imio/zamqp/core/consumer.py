@@ -17,8 +17,11 @@ import transaction
 
 
 log = logging.getLogger('imio.zamqp.core')
-# states of an esign session whose signed files may be returned by Paraphéo:
-# the imio.esign live states and "errored" as a notification error does not stop the session in Paraphéo
+# states of an esign session whose signed files may be returned by Paraphéo.
+# Files should come back when the session is "returned", but the session state is updated by the
+# imio.esign external_session_feedback service, another channel than the files coming through AMQP:
+# keep the other live states in case a state feedback was lost, and "errored" as a notification error
+# does not stop the session in Paraphéo
 ESIGN_RETURNING_STATES = ("sent", "to_sign", "signed", "returned", "errored")
 
 
