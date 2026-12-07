@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 from imio.esign.utils import get_session_annotation
 from imio.zamqp.core.consumer import DMSMainFile
+from imio.zamqp.core.consumer import ESIGN_RETURNING_STATES
 from imio.zamqp.core.testing import IMIO_ZAMQP_CORE_INTEGRATION_TESTING
 from persistent.list import PersistentList
 from persistent.mapping import PersistentMapping
@@ -34,6 +35,38 @@ class TestUpdateEsignSession(unittest.TestCase):
         for uid in uids:
             sessions["uids"][uid] = session_id
         return session_id, uids
+
+    def test_is_esign_file_awaited(self):
+        sessions = get_session_annotation()
+
+        # 1. Unknown uid (session deleted or file removed from it) → False
+        self.assertFalse(self.consumer._is_esign_file_awaited(u"unknown-uid"))
+
+        # 2. uid in uids but session_id missing from sessions → False
+        sessions["uids"][u"missing-session-uid"] = u"session-missing"
+        self.assertFalse(self.consumer._is_esign_file_awaited(u"missing-session-uid"))
+
+        # 3. Session not sent to Paraphéo or over → False
+        sid, uids = self._make_session(sessions, 2)
+        session = sessions["sessions"][sid]
+        for state in ("draft", "draft_full", "refused", "finalized"):
+            session["state"] = state
+            self.assertFalse(self.consumer._is_esign_file_awaited(uids[0]))
+
+        # 4. Session that may return its files → True, "errored" included
+        self.assertIn("errored", ESIGN_RETURNING_STATES)
+        for state in ESIGN_RETURNING_STATES:
+            session["state"] = state
+            self.assertTrue(self.consumer._is_esign_file_awaited(uids[0]))
+
+        # 5. uid in uids but absent from session files → False
+        sessions["uids"][u"orphan-uid"] = sid
+        self.assertFalse(self.consumer._is_esign_file_awaited(u"orphan-uid"))
+
+        # 6. File already received → False, other file still awaited
+        self.assertTrue(self.consumer._update_esign_session(uids[0]))
+        self.assertFalse(self.consumer._is_esign_file_awaited(uids[0]))
+        self.assertTrue(self.consumer._is_esign_file_awaited(uids[1]))
 
     def test_update_esign_session(self):
         sessions = get_session_annotation()

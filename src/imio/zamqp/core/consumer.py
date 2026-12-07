@@ -17,6 +17,9 @@ import transaction
 
 
 log = logging.getLogger('imio.zamqp.core')
+# states of an esign session whose signed files may be returned by Paraphéo:
+# the imio.esign live states and "errored" as a notification error does not stop the session in Paraphéo
+ESIGN_RETURNING_STATES = ("sent", "to_sign", "signed", "returned", "errored")
 
 
 def consume(consumer_class, folder, document_type, message):
@@ -143,6 +146,27 @@ class DMSMainFile(object):
 
     def create(self, obj_file):
         raise NotImplementedError
+
+    def _is_esign_file_awaited(self, uid):
+        """
+        Is the signed file uid awaited by its esign session?
+
+        It is not when the file is not in a session (the session was deleted or the file removed from it),
+        when its session was not sent to Paraphéo or is over (see ESIGN_RETURNING_STATES)
+        or when the file was already received. Updating it would overwrite it with the version
+        signed in a session deleted in the application but not in Paraphéo, the file being
+        possibly added to another session since.
+
+        This function assumes we are treating a file from eSigning, see _update_esign_session.
+
+        :param uid: UID of the returned signed file
+        :return: True if the file may be updated
+        """
+        sessions = get_session_annotation()
+        session = sessions["sessions"].get(sessions["uids"].get(uid))
+        if session is None or session["state"] not in ESIGN_RETURNING_STATES:
+            return False
+        return any(fdic["uid"] == uid and fdic["status"] != "received" for fdic in session["files"])
 
     def _update_esign_session(self, uid):
         """
