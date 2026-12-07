@@ -154,8 +154,13 @@ class DMSMainFile(object):
         It is not when the file is not in a session (the session was deleted or the file removed from it),
         when its session was not sent to Paraphéo or is over (see ESIGN_RETURNING_STATES)
         or when the file was already received. Updating it would overwrite it with the version
-        signed in a session deleted in the application but not in Paraphéo, the file being
-        possibly added to another session since.
+        signed in a session deleted in the application but not in Paraphéo.
+
+        The returned file does not tell the session it was signed in, only its scan_id.
+        So when the file was added since to another session sent to Paraphéo, a file returned
+        by the deleted session can not be told apart from an awaited one and is accepted.
+        This relies on imio.esign, where only a Manager may delete a session live in Paraphéo
+        or remove files from it, see imio.esign.utils.may_remove_session_files.
 
         This function assumes we are treating a file from eSigning, see _update_esign_session.
 
