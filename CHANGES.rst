@@ -4,7 +4,15 @@ Changelog
 0.13.2 (unreleased)
 -------------------
 
-- Nothing changed yet.
+- Added `DMSMainFile._is_esign_file_awaited` to know if a file signed in Paraphéo
+  is awaited by its esign session: the file is in a session that may return its files
+  (`consumer.ESIGN_RETURNING_STATES`) and was not received yet. A file signed in a session
+  deleted in the application but not in Paraphéo would otherwise overwrite the file.
+  The returned file does not tell the session it was signed in, so it is still accepted
+  when the file was added since to another session sent to Paraphéo: this relies on
+  `imio.esign`, where only a `Manager` may delete a session live in Paraphéo or remove
+  files from it (PARAF-587).
+  [gbastien]
 
 
 0.13.1 (2026-03-16)

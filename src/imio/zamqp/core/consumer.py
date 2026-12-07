@@ -17,6 +17,12 @@ import transaction
 
 
 log = logging.getLogger('imio.zamqp.core')
+# states of an esign session whose signed files may be returned by Paraphéo.
+# Files should come back when the session is "returned", but the session state is updated by the
+# imio.esign external_session_feedback service, another channel than the files coming through AMQP:
+# keep the other live states in case a state feedback was lost, and "errored" as a notification error
+# does not stop the session in Paraphéo
+ESIGN_RETURNING_STATES = ("sent", "to_sign", "signed", "returned", "errored")
 
 
 def consume(consumer_class, folder, document_type, message):
@@ -143,6 +149,32 @@ class DMSMainFile(object):
 
     def create(self, obj_file):
         raise NotImplementedError
+
+    def _is_esign_file_awaited(self, uid):
+        """
+        Is the signed file uid awaited by its esign session?
+
+        It is not when the file is not in a session (the session was deleted or the file removed from it),
+        when its session was not sent to Paraphéo or is over (see ESIGN_RETURNING_STATES)
+        or when the file was already received. Updating it would overwrite it with the version
+        signed in a session deleted in the application but not in Paraphéo.
+
+        The returned file does not tell the session it was signed in, only its scan_id.
+        So when the file was added since to another session sent to Paraphéo, a file returned
+        by the deleted session can not be told apart from an awaited one and is accepted.
+        This relies on imio.esign, where only a Manager may delete a session live in Paraphéo
+        or remove files from it, see imio.esign.utils.may_remove_session_files.
+
+        This function assumes we are treating a file from eSigning, see _update_esign_session.
+
+        :param uid: UID of the returned signed file
+        :return: True if the file may be updated
+        """
+        sessions = get_session_annotation()
+        session = sessions["sessions"].get(sessions["uids"].get(uid))
+        if session is None or session["state"] not in ESIGN_RETURNING_STATES:
+            return False
+        return any(fdic["uid"] == uid and fdic["status"] != "received" for fdic in session["files"])
 
     def _update_esign_session(self, uid):
         """
