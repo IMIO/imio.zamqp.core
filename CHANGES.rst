@@ -1,7 +1,7 @@
 Changelog
 =========
 
-0.13.2 (unreleased)
+0.13.2 (2026-12-08)
 -------------------
 
 - Added `DMSMainFile._is_esign_file_awaited` to know if a file signed in Paraphéo
